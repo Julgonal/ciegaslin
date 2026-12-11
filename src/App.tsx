@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import { createClient } from "@supabase/supabase-js";
 import "./App.css";
+import { getPersistenceSettings } from "./persistence";
+
+declare const __PERSISTENCE_BUILD__: boolean;
 
 import type {
   Player,
@@ -60,17 +63,32 @@ interface TournamentStateRow {
   updated_at?: string;
 }
 
-const supabaseUrl = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-const supabasePublishableKey = import.meta.env
-  .VITE_SUPABASE_PUBLISHABLE_KEY as string | undefined;
+const persistence = getPersistenceSettings(
+  __PERSISTENCE_BUILD__,
+  import.meta.env.VITE_PERSISTENCE_MODE,
+);
+const STORAGE_KEY = persistence.storageKey;
 
-const supabase =
-  supabaseUrl && supabasePublishableKey
-    ? createClient(supabaseUrl, supabasePublishableKey)
-    : null;
+function configureSupabase() {
+  if (persistence.mode === "local") return { client: null, error: false };
+  if (persistence.mode === "invalid") return { client: null, error: true };
 
+  const url = import.meta.env.VITE_SUPABASE_URL?.trim();
+  const key = import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim();
+
+  if (!url || !key) return { client: null, error: true };
+
+  try {
+    return { client: createClient(url, key), error: false };
+  } catch {
+    return { client: null, error: true };
+  }
+}
+
+const { client: supabase, error: persistenceConfigError } = configureSupabase();
 const SUPABASE_TOURNAMENT_ID =
-  (import.meta.env.VITE_SUPABASE_TOURNAMENT_ID as string | undefined) ?? "main";
+  import.meta.env.VITE_SUPABASE_TOURNAMENT_ID?.trim() || "main";
+
 
 const WINS_NEEDED = 2;
 
@@ -78,7 +96,7 @@ const participantOptions = [
   4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 26, 28, 30, 32,
 ];
 
-const STORAGE_KEY = "ciegaslin-tournament-state-v1";
+
 
 function loadSavedAppState(): SavedAppState | null {
   try {
@@ -783,9 +801,9 @@ export default function App() {
   const [tournament, setTournament] = useState<TournamentState | null>(
     () => savedAppState?.tournament ?? null
   );
-  const [remoteLoaded, setRemoteLoaded] = useState(() => !supabase);
+  const [remoteLoaded, setRemoteLoaded] = useState(false);
   const [supabaseStatus, setSupabaseStatus] = useState<SupabaseStatus>(() =>
-    supabase ? "loading" : "local"
+    persistenceConfigError ? "error" : supabase ? "loading" : "local"
   );
 
   useEffect(() => {
@@ -814,7 +832,6 @@ export default function App() {
         console.error("Error cargando Supabase", error);
 
         if (!cancelled) {
-          setRemoteLoaded(true);
           setSupabaseStatus("error");
         }
       }
@@ -834,7 +851,9 @@ export default function App() {
       tournament,
     };
 
-    saveAppState(state);
+    if (persistence.mode === "local" || remoteLoaded) {
+      saveAppState(state);
+    }
 
     if (!remoteLoaded || !supabase) return;
 
@@ -931,11 +950,16 @@ export default function App() {
   }
 
   function resetPlayers() {
-    clearSavedAppState();
-    clearSavedAppStateFromSupabase().catch((error) => {
-      console.error("Error borrando Supabase", error);
-      setSupabaseStatus("error");
-    });
+    if (persistence.mode === "local" || remoteLoaded) {
+      clearSavedAppState();
+    }
+
+    if (remoteLoaded) {
+      clearSavedAppStateFromSupabase().catch((error) => {
+        console.error("Error borrando Supabase", error);
+        setSupabaseStatus("error");
+      });
+    }
     setPlayers(createPlayers(4));
     setTournament(null);
   }
@@ -1154,7 +1178,10 @@ export default function App() {
             {supabaseStatus === "loading" && "Cargando Supabase"}
             {supabaseStatus === "saving" && "Guardando en Supabase"}
             {supabaseStatus === "online" && "Guardado en Supabase"}
-            {supabaseStatus === "error" && "Error Supabase · local activo"}
+            {supabaseStatus === "error" &&
+              (persistenceConfigError
+                ? "Error de configuración de Supabase"
+                : "Error Supabase · revisa la conexión")}
           </span>
 
           <button className="theme-toggle" onClick={toggleTheme}>

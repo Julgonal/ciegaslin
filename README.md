@@ -1,75 +1,33 @@
-# React + TypeScript + Vite
+# Ciegas Lin
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicación web para organizar torneos de futbolín con React, TypeScript y Vite. La rama `develop` se usa para desarrollo y `main` para el despliegue de producción en Netlify.
 
-Currently, two official plugins are available:
+## Desarrollo y vistas previas
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+Ejecuta `npm run dev` desde `develop`. El servidor de desarrollo guarda el torneo en `localStorage` con la clave `ciegaslin-tournament-state-dev-v1`, incluso si recibe `VITE_PERSISTENCE_MODE=supabase` en su entorno. Puedes introducir jugadores ficticios desde el formulario y reiniciar el torneo al terminar.
 
-## React Compiler
+Las compilaciones también usan almacenamiento local por defecto. Para una compilación local explícita, define `VITE_PERSISTENCE_MODE=local` en la sesión antes de ejecutar `npm run build`. En PowerShell:
 
-The React Compiler is enabled on this template. See [this documentation](https://react.dev/learn/react-compiler) for more information.
+~~~powershell
+$env:VITE_PERSISTENCE_MODE = 'local'
+npm run lint
+npm run build
+node --test persistence.test.mjs
+~~~
 
-Note: This will impact Vite dev & build performances.
+`npm run preview` sirve la compilación ya generada. Genera primero una compilación local para probarla sin conexión remota.
 
-## Expanding the ESLint configuration
+## Producción en Netlify
 
-If you are developing a production application, we recommend updating the configuration to enable type-aware lint rules:
+Confirma que `main` es la rama de producción. En las variables de compilación de Netlify, configura los siguientes nombres únicamente para el contexto **Production**:
 
-```js
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
+| Variable | Configuración |
+| --- | --- |
+| `VITE_PERSISTENCE_MODE` | `supabase` |
+| `VITE_SUPABASE_URL` | URL del proyecto Supabase de producción |
+| `VITE_SUPABASE_PUBLISHABLE_KEY` | Clave publicable del mismo proyecto |
+| `VITE_SUPABASE_TOURNAMENT_ID` | Identificador actual del torneo. Si se omite, se usa `main`. |
 
-      // Remove tseslint.configs.recommended and replace with this
-      tseslint.configs.recommendedTypeChecked,
-      // Alternatively, use this for stricter rules
-      tseslint.configs.strictTypeChecked,
-      // Optionally, add this for stylistic rules
-      tseslint.configs.stylisticTypeChecked,
+En **Deploy Previews** y **Branch Deploys**, omite el modo o configúralo en `local` y mantén las variables de conexión de producción fuera de esos contextos. Las variables `VITE_*` son visibles en el navegador. Usa únicamente una clave publicable, con los permisos de acceso definidos en Supabase.
 
-      // Other configs...
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
-
-You can also install [eslint-plugin-react-x](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-x) and [eslint-plugin-react-dom](https://github.com/Rel1cx/eslint-react/tree/main/packages/plugins/eslint-plugin-react-dom) for React-specific lint rules:
-
-```js
-// eslint.config.js
-import reactX from 'eslint-plugin-react-x'
-import reactDom from 'eslint-plugin-react-dom'
-
-export default defineConfig([
-  globalIgnores(['dist']),
-  {
-    files: ['**/*.{ts,tsx}'],
-    extends: [
-      // Other configs...
-      // Enable lint rules for React
-      reactX.configs['recommended-typescript'],
-      // Enable lint rules for React DOM
-      reactDom.configs.recommended,
-    ],
-    languageOptions: {
-      parserOptions: {
-        project: ['./tsconfig.node.json', './tsconfig.app.json'],
-        tsconfigRootDir: import.meta.dirname,
-      },
-      // other options...
-    },
-  },
-])
-```
+El modo Supabase conserva la fila actual de `tournament_states`, el formato guardado y la clave de la copia local de producción. Si el modo es inválido, faltan los datos de conexión o falla la carga inicial, la aplicación muestra un error junto al título y evita escribir o borrar el torneo y su copia guardada durante esa sesión. Corrige la configuración o restablece la conexión y vuelve a cargar la aplicación.
